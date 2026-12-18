@@ -1,0 +1,22 @@
+{
+  "name": "groupkhata-android",
+  "version": "1.0.0",
+  "description": "GroupKhata - Cloud Financial Ledger Android App for Self-Help Groups (SHGs)",
+  "private": true,
+  "scripts": {
+    "add:android": "npx cap add android",
+    "sync": "npx cap sync android",
+    "open": "npx cap open android",
+    "deploy:hosting": "firebase deploy --only hosting"
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "^7.0.0",
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/filesystem": "^7.0.0",
+    "@capacitor/share": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}

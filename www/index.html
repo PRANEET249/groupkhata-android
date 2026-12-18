@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="en" translate="no">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="google" content="notranslate">
+    <link rel="icon" type="image/png" href="icon-192.png">
+    <title>GroupKhata — SHG Financial Ledger</title>
+
+    <!-- Zero-Flash Dark Mode Check -->
+    <script>
+        if (localStorage.getItem('gk_theme') === 'dark') {
+            document.documentElement.classList.add('dark-mode');
+        }
+    </script>
+
+    <!-- Standalone Mobile Theme -->
+    <link rel="stylesheet" href="app-theme.css">
+
+    <!-- Firebase SDKs (Compat v10.12.2 matching existing project) -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+</head>
+<body>
+
+    <!-- Sticky App Header with In-App Dark Mode Toggle -->
+    <header class="app-topbar">
+        <div class="app-brand">
+            <img src="icon-192.png" alt="GroupKhata">
+            <span>GroupKhata</span>
+        </div>
+        <div class="topbar-actions">
+            <button id="themeToggleBtn" class="icon-toggle-btn" onclick="toggleDarkMode()" aria-label="Toggle Dark Mode">
+                🌙 Dark
+            </button>
+        </div>
+    </header>
+
+    <!-- Floating Scroll Buttons (Offset above the bottom AdMob Banner) -->
+    <button id="scrollTopBtn" class="scroll-btn" onclick="scrollToTop()" title="Go to top">↑</button>
+    <button id="scrollBottomBtn" class="scroll-btn" onclick="scrollToBottom()" title="Go to bottom">↓</button>
+
+    <main class="app-shell">
+        <div class="container">
+
+            <!-- SCREEN 1: AUTH & MEMBER VIEW -->
+            <div id="authScreen">
+                <img src="icon-192.png" alt="GroupKhata Logo" class="auth-hero-icon">
+                <h1 class="auth-title">GroupKhata</h1>
+                <p class="auth-subtitle">Cloud Digital Ledger for Self-Help Groups</p>
+
+                <!-- Switch between Admin Login & Member Read-Only View -->
+                <div class="auth-tabs" role="tablist">
+                    <button id="tabAdminBtn" class="auth-tab-btn active" onclick="switchAuthTab('admin')">Admin Login</button>
+                    <button id="tabMemberBtn" class="auth-tab-btn" onclick="switchAuthTab('member')">Member View</button>
+                </div>
+
+                <!-- Tab 1: Group Admin Login -->
+                <div id="adminAuthPanel" class="auth-box">
+                    <label for="emailInput">Admin Email</label>
+                    <input type="email" id="emailInput" placeholder="Enter your email" autocomplete="email">
+
+                    <label for="passwordInput">Password</label>
+                    <input type="password" id="passwordInput" placeholder="Min 6 characters" autocomplete="current-password">
+
+                    <button onclick="loginWithEmail()">Login as Admin</button>
+                    <button onclick="createAccount()" class="secondary-btn">Create New Admin Account</button>
+                    <button onclick="resetPassword()" class="forgot-btn">Forgot Password?</button>
+                </div>
+
+                <!-- Tab 2: Member Read-Only Access (Replaces web ?group= URL) -->
+                <div id="memberAuthPanel" class="auth-box" style="display: none;">
+                    <label for="memberGroupInput">Exact Group Name</label>
+                    <input type="text" id="memberGroupInput" placeholder="e.g., Shakti SHG">
+
+                    <label for="memberPinInput">Group View PIN (if set by Admin)</label>
+                    <input type="password" id="memberPinInput" placeholder="Leave blank if no PIN">
+
+                    <button onclick="openMemberGroup()">View Group Ledger (Read-Only)</button>
+                    <p style="font-size: 0.82rem; color: var(--text-muted); margin: 12px 0 0 0; line-height: 1.5;">
+                        Ask your Group Admin (Treasurer) for the exact Group Name and View PIN. Members can check balances and history anytime without creating an account.
+                    </p>
+                </div>
+
+                <!-- Regulatory Offline Bookkeeping Disclaimer -->
+                <div class="disclaimer-banner">
+                    <strong>Note:</strong> GroupKhata is strictly an offline bookkeeping &amp; calculation tool. We do not issue loans, accept deposits, or process payments.
+                </div>
+
+                <div class="auth-footer-links">
+                    <a href="https://groupkhata-ab30a.web.app/privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+                    <span>&bull;</span>
+                    <a href="mailto:madansorenttps@gmail.com">Support</a>
+                </div>
+            </div>
+
+            <!-- SCREEN 2: ADMIN WORKSPACE SELECTOR -->
+            <div id="groupScreen">
+                <div class="top-bar" style="border:none;">
+                    <h2>Your Admin Workspaces</h2>
+                    <button onclick="logout()" class="remove-btn">Logout</button>
+                </div>
+
+                <div class="group-list" id="groupListContainer"></div>
+
+                <div style="margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--border); display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;">
+                    <input type="text" id="newWorkspaceName" placeholder="Enter new group name...">
+                    <button onclick="createNewGroup()" style="background: var(--success);">+ Create Workspace</button>
+                </div>
+            </div>
+
+            <!-- SCREEN 3: PIN LOCK SCREEN -->
+            <div id="lockScreen">
+                <h2>🔒 <span id="lockGroupName">Group</span> is Locked</h2>
+                <p style="color: var(--text-muted);">Please enter the Group PIN to view records.</p>
+                <div style="display: flex; justify-content: center; gap: 10px; margin-top: 16px; flex-wrap: wrap;">
+                    <button onclick="unlockUserView()">Enter View PIN</button>
+                    <button onclick="exitMemberView()" class="security-btn">&larr; Back</button>
+                </div>
+            </div>
+
+            <!-- SCREEN 4: MAIN LEDGER DASHBOARD -->
+            <div id="mainAppContent">
+                <div class="top-bar">
+                    <h2>Group: <span id="activeGroupName"></span></h2>
+                    <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px;">
+                        <span class="role-badge" id="roleDisplay">View: General User</span>
+
+                        <button class="admin-only inline-block export-btn" onclick="exportToCSV()">📥 Export Excel</button>
+                        <button class="admin-only inline-block share-btn" onclick="shareGroupLink()">🔗 Share Group</button>
+                        <button id="switchGroupBtn" onclick="showGroupSelection()" style="background: #64748b; display: none;">&larr; Switch Group</button>
+                        <button id="exitMemberBtn" onclick="exitMemberView()" style="background: #64748b; display: none;">&larr; Exit</button>
+                    </div>
+                </div>
+
+                <div class="dashboard">
+                    <h2>Total Remaining Balance</h2>
+                    <h1 id="totalBalance">₹0</h1>
+                    <div class="stats-row">
+                        <div class="stat-box">Group Interest: <strong id="dashTotalInterest">₹0</strong></div>
+                        <div class="stat-box">Group Fines: <strong id="dashTotalFines">₹0</strong></div>
+                        <div class="stat-box">Total Expenses: <strong id="dashTotalExpenses" style="color: #fca5a5;">₹0</strong></div>
+                    </div>
+                    <p style="font-size: 0.8rem; margin: 12px 0 0 0; opacity: 0.9;">
+                        Formula: (Collections + Fines + Interest Collected) - Outstanding Loans - Total Expenses
+                    </p>
+                </div>
+
+                <!-- Admin Controls (Hidden for Read-Only Members) -->
+                <div class="controls admin-only flex-container">
+                    <input type="text" id="newMemberName" placeholder="Member Name...">
+                    <input type="tel" id="newMemberPhone" placeholder="Mobile Number...">
+                    <button onclick="addMember()">Add Member</button>
+
+                    <button onclick="openExpenseModal()" style="background: #7c3aed; margin-left: auto;">📉 Manage Expenses</button>
+
+                    <select id="removeMemberSelect"><option value="">Remove member...</option></select>
+                    <button class="remove-btn" onclick="removeMember()">Remove</button>
+
+                    <div class="settings-box">
+                        <label for="interestRate">Rate (%):</label>
+                        <input type="number" id="interestRate" min="0" max="100" onchange="updateSettings()">
+
+                        <label for="lateFineAmount" style="margin-left: 8px;">Late Fine (₹):</label>
+                        <input type="number" id="lateFineAmount" min="0" max="1000" onchange="updateSettings()">
+
+                        <div style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button class="security-btn" onclick="changeUserPin()">Set View PIN</button>
+                            <button class="remove-btn" onclick="clearWorkspace()">Delete Group</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Live Member Search Bar -->
+                <input type="text" id="searchInput" class="search-box" placeholder="🔍 Search member by name..." onkeyup="searchMemberTable()">
+
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Mobile</th>
+                                <th>Collection</th>
+                                <th>Late Fines</th>
+                                <th>Outstanding Loan</th>
+                                <th>Interest Due (<span id="headerRateDisplay">5</span>%)</th>
+                                <th class="highlight-col">Interest Collected</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tableBody"></tbody>
+                        <tfoot><tr id="tableFooter"></tr></tfoot>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Member History Modal -->
+    <div id="historyModal" class="modal">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeModal('historyModal')">&times;</span>
+            <h2 id="historyTitle" style="color: var(--primary); margin-top: 0;">Member History</h2>
+            <div id="historyList" style="text-align: left; margin-top: 12px;"></div>
+        </div>
+    </div>
+
+    <!-- Group Expense Modal -->
+    <div id="expenseModal" class="modal">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeModal('expenseModal')">&times;</span>
+            <h2 style="color: var(--primary); margin-top: 0;">Group Expense Record</h2>
+
+            <div class="admin-only flex-container" style="gap: 10px; margin-bottom: 18px; border-bottom: 1px solid var(--border); padding-bottom: 14px; flex-wrap: wrap;">
+                <input type="text" id="expenseDesc" placeholder="Expense Description (e.g. Register / Venue)" style="flex: 2;">
+                <input type="number" id="expenseAmount" placeholder="Amount (₹)" style="flex: 1;" min="1">
+                <button onclick="addGroupExpense()" style="background: var(--success);">Add Expense</button>
+            </div>
+
+            <div id="expenseList" style="text-align: left;"></div>
+        </div>
+    </div>
+
+    <script>
+    // =========================================================================
+    // 0. GOOGLE ADMOB CONFIGURATION (Android Native Bottom Adaptive Banner)
+    // =========================================================================
+    // IMPORTANT: Keep USE_TEST_ADS = true while testing on your own phone!
+    // Before generating your final Play Store .aab:
+    //   1) Replace LIVE_BANNER_ID with your real AdMob Banner Ad Unit ID.
+    //   2) Change USE_TEST_ADS to false.
+    const ADMOB_CONFIG = {
+        USE_TEST_ADS: true,
+        TEST_BANNER_ID: "ca-app-pub-3940256099942544/6300978111",
+        LIVE_BANNER_ID: "ca-app-pub-8348251373253280/REPLACE_WITH_YOUR_BANNER_ID",
+        PLAY_STORE_URL: "https://play.google.com/store/apps/details?id=in.groupkhata.app"
+    };
+
+    function isNativeAndroid() {
+        return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+    }
+
+    async function initAdMob() {
+        if (!isNativeAndroid()) return;
+        const AdMob = window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob;
+        if (!AdMob) return;
+
+        try {
+            // 1. Handle Google UMP Privacy Consent (required in applicable regions)
+            if (typeof AdMob.requestConsentInfo === 'function') {
+                let consentInfo = await AdMob.requestConsentInfo();
+                if (consentInfo && consentInfo.isConsentFormAvailable && consentInfo.status === 'REQUIRED') {
+                    consentInfo = await AdMob.showConsentForm();
+                }
+                if (consentInfo && consentInfo.canRequestAds === false) {
+                    return;
+                }
+            }
+
+            // 2. Initialize Mobile Ads SDK
+            await AdMob.initialize({
+                initializeForTesting: ADMOB_CONFIG.USE_TEST_ADS
+            });
+
+            // 3. Dynamically adjust bottom padding when adaptive banner reports height
+            if (typeof AdMob.addListener === 'function') {
+                AdMob.addListener('bannerAdSizeChanged', (info) => {
+                    if (info && info.height > 0) {
+                        document.documentElement.style.setProperty('--banner-inset', (info.height + 24) + 'px');
+                    }
+                });
+            }
+
+            // 4. Display single clean Adaptive Banner pinned to the bottom edge
+            const adId = ADMOB_CONFIG.USE_TEST_ADS ? ADMOB_CONFIG.TEST_BANNER_ID : ADMOB_CONFIG.LIVE_BANNER_ID;
+            await AdMob.showBanner({
+                adId: adId,
+                adSize: 'ADAPTIVE_BANNER',
+                position: 'BOTTOM_CENTER',
+                margin: 0,
+                isTesting: ADMOB_CONFIG.USE_TEST_ADS
+            });
+        } catch (err) {
+            console.warn('AdMob initialization skipped:', err);
+        }
+    }
+
+    // =========================================================================
+    // 1. IN-APP DARK / LIGHT MODE TOGGLE
+    // =========================================================================
+    function updateThemeButton(isDark) {
+        const btn = document.getElementById('themeToggleBtn');
+        if (btn) btn.textContent = isDark ? '☀️ Light' : '🌙 Dark';
+    }
+
+    function toggleDarkMode() {
+        const isDark = document.documentElement.classList.toggle('dark-mode');
+        localStorage.setItem('gk_theme', isDark ? 'dark' : 'light');
+        updateThemeButton(isDark);
+    }
+
+    function switchAuthTab(tab) {
+        const isAdmin = (tab === 'admin');
+        document.getElementById('adminAuthPanel').style.display = isAdmin ? 'block' : 'none';
+        document.getElementById('memberAuthPanel').style.display = isAdmin ? 'none' : 'block';
+        document.getElementById('tabAdminBtn').classList.toggle('active', isAdmin);
+        document.getElementById('tabMemberBtn').classList.toggle('active', !isAdmin);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+        updateThemeButton(document.documentElement.classList.contains('dark-mode'));
+        const savedMemberGroup = localStorage.getItem('gk_last_member_group');
+        if (savedMemberGroup) {
+            const input = document.getElementById('memberGroupInput');
+            if (input) input.value = savedMemberGroup;
+        }
+        initAdMob();
+    });
+
+    // =========================================================================
+    // 2. FIREBASE & FIRESTORE INITIALIZATION (Exact existing project)
+    // =========================================================================
+    const firebaseConfig = {
+        apiKey: "AIzaSyCk_5njiIBrXfBa_JcEfULnwGgUhpCjNTA",
+        authDomain: "groupkhata-ab30a.firebaseapp.com",
+        projectId: "groupkhata-ab30a",
+        storageBucket: "groupkhata-ab30a.firebasestorage.app",
+        messagingSenderId: "533457318971",
+        appId: "1:533457318971:web:e40a3efa275d54af54d81e"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+
+    // Global App State
+    let currentUserUID = null;
+    let isGroupOwner = false;
+    let currentGroupName = "";
+
+    // Group Data State
+    let members = [];
+    let expenses = [];
+    let currentInterestRate = 5;
+    let currentLateFine = 5;
+    let userPin = "";
+
+    // =========================================================================
+    // 3. AUTH ROUTING
+    // =========================================================================
+    auth.onAuthStateChanged(async (user) => {
+        if (user) {
+            currentUserUID = user.uid;
+            initWorkspaces();
+        } else {
+            currentUserUID = null;
+            showAuthScreen();
+        }
+    });
+
+    function closeModal(modalId) {
+        document.getElementById(modalId).style.display = 'none';
+    }
+
+    function showAuthScreen() {
+        document.getElementById('authScreen').style.display = 'block';
+        document.getElementById('groupScreen').style.display = 'none';
+        document.getElementById('mainAppContent').style.display = 'none';
+        document.getElementById('lockScreen').style.display = 'none';
+    }
+
+    function createAccount() {
+        const email = document.getElementById('emailInput').value.trim();
+        const password = document.getElementById('passwordInput').value.trim();
+        if (!email || !password) return alert("Please enter email and password.");
+        auth.createUserWithEmailAndPassword(email, password).catch((error) => alert("Error: " + error.message));
+    }
+
+    function loginWithEmail() {
+        const email = document.getElementById('emailInput').value.trim();
+        const password = document.getElementById('passwordInput').value.trim();
+        if (!email || !password) return alert("Please enter email and password.");
+        auth.signInWithEmailAndPassword(email, password).catch((error) => alert("Login Failed: " + error.message));
+    }
+
+    function resetPassword() {
+        const email = document.getElementById('emailInput').value.trim();
+        if (!email) {
+            return alert("Please enter your registered Admin Email in the box above, then tap 'Forgot Password?' again.");
+        }
+        auth.sendPasswordResetEmail(email)
+            .then(() => {
+                alert(`A password reset link has been sent to ${email}. Please check your inbox and spam folder.`);
+            })
+            .catch((error) => {
+                alert("Error: " + error.message);
+            });
+    }
+
+    function logout() {
+        auth.signOut().then(() => {
+            isGroupOwner = false;
+            currentGroupName = "";
+            document.body.classList.remove('admin-mode');
+            showAuthScreen();
+        });
+    }
+
+    // Member Read-Only Entry (Direct inside Android app)
+    async function openMemberGroup() {
+        const groupName = document.getElementById('memberGroupInput').value.trim();
+        const enteredPin = document.getElementById('memberPinInput').value.trim();
+        if (!groupName) return alert("Please enter the exact Group Name provided by your Group Admin.");
+
+        localStorage.setItem('gk_last_member_group', groupName);
+        await loadGroup(groupName, enteredPin);
+    }
+
+    function exitMemberView() {
+        currentGroupName = "";
+        isGroupOwner = false;
+        document.body.classList.remove('admin-mode');
+        showAuthScreen();
+        switchAuthTab('member');
+    }
+
+    async function initWorkspaces() {
+        document.getElementById('groupScreen').style.display = 'block';
+        document.getElementById('authScreen').style.display = 'none';
+        document.getElementById('mainAppContent').style.display = 'none';
+        document.getElementById('lockScreen').style.display = 'none';
+
+        const container = document.getElementById('groupListContainer');
+        container.innerHTML = '<p style="color:var(--text-muted);">Loading your workspaces...</p>';
+
+        try {
+            const snapshot = await db.collection('workspaces').where('ownerUid', '==', currentUserUID).get();
+            container.innerHTML = '';
+
+            if (snapshot.empty) {
+                container.innerHTML = '<p style="color:var(--text-muted);">You have not created any workspaces yet.</p>';
+            } else {
+                snapshot.forEach(doc => {
+                    const btn = document.createElement('button');
+                    btn.className = 'group-btn';
+                    btn.innerText = doc.id;
+                    btn.onclick = () => loadGroup(doc.id);
+                    container.appendChild(btn);
+                });
+            }
+        } catch (error) {
+            container.innerHTML = '<p style="color:var(--danger);">Error loading workspaces. Check internet connection.</p>';
+        }
+    }
+
+    async function createNewGroup() {
+        const name = document.getElementById('newWorkspaceName').value.trim();
+        if (!name) return alert("Enter group name.");
+        document.getElementById('newWorkspaceName').value = 'Creating...';
+
+        await db.collection('workspaces').doc(name).set({
+            ownerUid: currentUserUID,
+            rate: 5,
+            fine: 5,
+            userPin: "",
+            members: [],
+            expenses: []
+        });
+        document.getElementById('newWorkspaceName').value = '';
+        initWorkspaces();
+    }
+
+    // Native Android Share Sheet for Group Member Invite (WhatsApp-ready)
+    async function shareGroupLink() {
+        const pinHint = userPin ? "(Ask Admin for View PIN)" : "No PIN required";
+        const message =
+            `GroupKhata Live Ledger
+` +
+            `Group Name: ${currentGroupName}
+` +
+            `Access: ${pinHint}
+
+` +
+            `Open the GroupKhata Android app, tap "Member View", and enter the Group Name above to check balances & history.
+` +
+            `Download App: ${ADMOB_CONFIG.PLAY_STORE_URL}`;
+
+        const Share = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
+        if (isNativeAndroid() && Share) {
+            try {
+                await Share.share({
+                    title: `Join ${currentGroupName} on GroupKhata`,
+                    text: message,
+                    dialogTitle: 'Share Group Access via WhatsApp'
+                });
+                return;
+            } catch (err) {
+                console.warn('Native share canceled or failed:', err);
+            }
+        }
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(message).then(() => alert(`Group invite copied!
+
+${message}`));
+        } else {
+            alert(message);
+        }
+    }
+
+    async function clearWorkspace() {
+        if (confirm(`Are you sure you want to completely delete "${currentGroupName}"?`)) {
+            await db.collection('workspaces').doc(currentGroupName).delete();
+            initWorkspaces();
+        }
+    }
+
+    function showGroupSelection() {
+        initWorkspaces();
+    }
+
+    // =========================================================================
+    // 4. CORE WORKSPACE LOAD
+    // =========================================================================
+    async function loadGroup(groupName, prefilledPin = "") {
+        currentGroupName = groupName;
+        document.getElementById('groupScreen').style.display = 'none';
+        document.getElementById('authScreen').style.display = 'none';
+        document.getElementById('lockScreen').style.display = 'none';
+        document.getElementById('mainAppContent').style.display = 'none';
+
+        try {
+            const doc = await db.collection('workspaces').doc(groupName).get();
+            if (!doc.exists) {
+                alert(`Group "${groupName}" was not found. Please check exact spelling and capitalization.`);
+                if (currentUserUID) initWorkspaces();
+                else showAuthScreen();
+                return;
+            }
+
+            const data = doc.data();
+            members = data.members || [];
+            expenses = data.expenses || [];
+            currentInterestRate = data.rate || 0;
+            currentLateFine = data.fine || 0;
+            userPin = data.userPin || "";
+
+            members.forEach(m => { if (!m.history) m.history = []; });
+
+            const roleBadge = document.getElementById('roleDisplay');
+            if (currentUserUID && currentUserUID === data.ownerUid) {
+                isGroupOwner = true;
+                document.body.classList.add('admin-mode');
+                roleBadge.innerText = "Logged In: ADMIN";
+                roleBadge.style.background = "#fef08a";
+                roleBadge.style.color = "#0f172a";
+                document.getElementById('switchGroupBtn').style.display = 'inline-block';
+                document.getElementById('exitMemberBtn').style.display = 'none';
+            } else {
+                isGroupOwner = false;
+                document.body.classList.remove('admin-mode');
+                roleBadge.innerText = "View: General User";
+                roleBadge.style.background = "var(--badge-bg)";
+                roleBadge.style.color = "var(--badge-text)";
+                document.getElementById('switchGroupBtn').style.display = 'none';
+                document.getElementById('exitMemberBtn').style.display = 'inline-block';
+            }
+
+            document.getElementById('interestRate').value = currentInterestRate;
+            document.getElementById('lateFineAmount').value = currentLateFine;
+            document.getElementById('activeGroupName').innerText = currentGroupName;
+            document.getElementById('lockGroupName').innerText = currentGroupName;
+
+            if (userPin !== "" && !isGroupOwner) {
+                if (prefilledPin && prefilledPin === userPin) {
+                    openDashboardUI();
+                } else {
+                    if (prefilledPin && prefilledPin !== userPin) {
+                        alert("Incorrect View PIN. Please try again.");
+                    }
+                    document.getElementById('lockScreen').style.display = 'block';
+                }
+            } else {
+                openDashboardUI();
+            }
+        } catch (error) {
+            alert("Failed to load data. Please check your internet connection.");
+            console.error(error);
+            if (currentUserUID) initWorkspaces();
+            else showAuthScreen();
+        }
+    }
+
+    function openDashboardUI() {
+        document.getElementById('lockScreen').style.display = 'none';
+        document.getElementById('mainAppContent').style.display = 'block';
+        document.getElementById('headerRateDisplay').innerText = currentInterestRate;
+        renderTable();
+        updateDashboard();
+        if (isGroupOwner) updateSelectMenu();
+    }
+
+    function unlockUserView() {
+        const pin = prompt(`Enter View PIN for ${currentGroupName}:`);
+        if (pin === userPin) {
+            openDashboardUI();
+        } else if (pin !== null) {
+            alert("Incorrect PIN.");
+        }
+    }
+
+    function changeUserPin() {
+        const newPin = prompt("Enter NEW User View PIN (Leave blank to remove lock):");
+        if (newPin !== null) {
+            userPin = newPin.trim();
+            saveAndRender();
+            alert(userPin === "" ? "Lock removed." : "Lock applied.");
+        }
+    }
+
+    function showHistory(id) {
+        const member = members.find(m => m.id === id);
+        document.getElementById('historyTitle').innerText = `${member.name}'s History`;
+        const list = document.getElementById('historyList');
+        list.innerHTML = '';
+
+        if (!member.history || member.history.length === 0) {
+            list.innerHTML = '<p style="color: var(--text-muted);">No transactions recorded yet.</p>';
+        } else {
+            const sortedHistory = [...member.history].reverse();
+            sortedHistory.forEach(item => {
+                list.innerHTML += `<div class="history-item"><span class="history-date">${item.date}</span><span>${item.desc}</span></div>`;
+            });
+        }
+        document.getElementById('historyModal').style.display = 'block';
+    }
+
+    // =========================================================================
+    // 5. GROUP EXPENSE LOGIC (Unchanged)
+    // =========================================================================
+    function openExpenseModal() {
+        renderExpenseList();
+        document.getElementById('expenseModal').style.display = 'block';
+    }
+
+    function addGroupExpense() {
+        const desc = document.getElementById('expenseDesc').value.trim();
+        const amount = parseFloat(document.getElementById('expenseAmount').value);
+        if (!desc || isNaN(amount) || amount <= 0) return alert("Please enter a valid description and amount.");
+
+        const dateStr = new Date().toISOString().split('T')[0];
+        expenses.push({ id: Date.now(), desc: desc, amount: amount, date: dateStr });
+
+        document.getElementById('expenseDesc').value = '';
+        document.getElementById('expenseAmount').value = '';
+        saveAndRender();
+        renderExpenseList();
+    }
+
+    function deleteExpense(expenseId) {
+        if (confirm("Are you sure you want to delete this expense record?")) {
+            expenses = expenses.filter(e => e.id !== expenseId);
+            saveAndRender();
+            renderExpenseList();
+        }
+    }
+
+    function renderExpenseList() {
+        const list = document.getElementById('expenseList');
+        list.innerHTML = '';
+
+        if (expenses.length === 0) {
+            list.innerHTML = '<p style="color: var(--text-muted);">No group expenses recorded.</p>';
+            return;
+        }
+
+        const sortedExpenses = [...expenses].reverse();
+        sortedExpenses.forEach(exp => {
+            list.innerHTML += `
+                <div class="history-item">
+                    <span class="history-date">${exp.date}</span>
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span>${exp.desc} - <strong style="color: var(--danger);">₹${exp.amount.toFixed(2)}</strong></span>
+                        <button class="action-btn remove-btn admin-only inline-block" onclick="deleteExpense(${exp.id})">Delete</button>
+                    </div>
+                </div>
+            `;
+        });
+    }
+
+    // =========================================================================
+    // 6. NATIVE ANDROID CSV / EXCEL EXPORT (With Browser Fallback)
+    // =========================================================================
+    async function exportToCSV() {
+        let csvBody = "Name,Mobile Number,Total Collection,Late Fines,Outstanding Loan,Interest Due,Interest Collected\n";
+
+        members.forEach(m => {
+            let row = `"${m.name}","${m.phone || 'N/A'}",${m.collection},${m.fines},${m.loanPrincipal},${m.nextMonthInterest},${m.interestCollected || 0}`;
+            csvBody += row + "\n";
+        });
+
+        const dateStr = new Date().toISOString().split('T')[0];
+        const safeGroup = currentGroupName.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const fileName = `${safeGroup}_Report_${dateStr}.csv`;
+
+        const Filesystem = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem;
+        const Share = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
+
+        if (isNativeAndroid() && Filesystem && Share) {
+            try {
+                const writeRes = await Filesystem.writeFile({
+                    path: fileName,
+                    data: csvBody,
+                    directory: 'CACHE',
+                    encoding: 'utf8'
+                });
+
+                await Share.share({
+                    title: `${currentGroupName} Ledger Report (${dateStr})`,
+                    text: `GroupKhata Excel Report for ${currentGroupName} (${dateStr})`,
+                    files: [writeRes.uri],
+                    dialogTitle: 'Save or Share Excel Report'
+                });
+                return;
+            } catch (err) {
+                console.error('Native CSV export failed:', err);
+                alert("Could not export file on device: " + (err.message || err));
+                return;
+            }
+        }
+
+        // Standard Desktop Browser Download Fallback
+        const blob = new Blob([csvBody], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.setAttribute("href", url);
+        link.setAttribute("download", fileName);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }
+
+    // =========================================================================
+    // 7. CORE FINANCIAL LOGIC (100% Preserved from app.html)
+    // =========================================================================
+    function saveAndRender() {
+        if (!isGroupOwner) return alert("Unauthorized.");
+        document.getElementById('headerRateDisplay').innerText = currentInterestRate;
+        renderTable();
+        updateDashboard();
+        updateSelectMenu();
+
+        db.collection('workspaces').doc(currentGroupName).update({
+            members: members,
+            expenses: expenses,
+            rate: currentInterestRate,
+            fine: currentLateFine,
+            userPin: userPin
+        });
+    }
+
+    function updateSelectMenu() {
+        const select = document.getElementById('removeMemberSelect');
+        select.innerHTML = '<option value="">Remove member...</option>';
+        members.forEach(m => { select.innerHTML += `<option value="${m.id}">${m.name}</option>`; });
+    }
+
+    function updateSettings() {
+        let inputRate = parseFloat(document.getElementById('interestRate').value);
+        if (inputRate < 0) inputRate = 0;
+        currentInterestRate = inputRate;
+        document.getElementById('interestRate').value = currentInterestRate;
+
+        let inputFine = parseFloat(document.getElementById('lateFineAmount').value);
+        if (inputFine < 0) inputFine = 0;
+        currentLateFine = inputFine;
+        document.getElementById('lateFineAmount').value = currentLateFine;
+
+        members.forEach(member => {
+            if (member.loanPrincipal > 0) member.nextMonthInterest = member.loanPrincipal * (currentInterestRate / 100);
+        });
+        saveAndRender();
+        alert(`Settings Updated!`);
+    }
+
+    function addMember() {
+        if (members.length >= 500) {
+            return alert("Maximum capacity of 500 members reached for this workspace.");
+        }
+
+        const name = document.getElementById('newMemberName').value.trim();
+        const phone = document.getElementById('newMemberPhone').value.trim();
+        if (!name) return alert("Please enter a name.");
+
+        const dateStr = new Date().toISOString().split('T')[0];
+        members.push({
+            id: Date.now(),
+            name: name,
+            phone: phone || "N/A",
+            collection: 0,
+            fines: 0,
+            loanPrincipal: 0,
+            interestCollected: 0,
+            nextMonthInterest: 0,
+            history: [{ date: dateStr, desc: "Member joined group." }]
+        });
+        document.getElementById('newMemberName').value = '';
+        document.getElementById('newMemberPhone').value = '';
+        saveAndRender();
+    }
+
+    function removeMember() {
+        const id = parseInt(document.getElementById('removeMemberSelect').value);
+        if (!id) return alert("Select a member.");
+        if (confirm("Permanently remove this member?")) {
+            members = members.filter(m => m.id !== id);
+            saveAndRender();
+        }
+    }
+
+    function payCollection(id) {
+        const member = members.find(m => m.id === id);
+        const amount = parseFloat(prompt(`Collection amount for ${member.name}:`, "0"));
+        if (isNaN(amount) || amount <= 0) return;
+
+        const dateStr = prompt("Enter payment date (YYYY-MM-DD):", new Date().toISOString().split('T')[0]);
+        if (!dateStr) return;
+
+        let isAfter15th = new Date(dateStr).getDate() > 15;
+        let defaultLateMonths = isAfter15th ? 1 : 0;
+
+        const lateMonths = parseInt(prompt(`How many months of LATE FINES apply for this payment?\n(Tip: Enter 2 if they missed last month)`, defaultLateMonths)) || 0;
+        let suggestedFine = lateMonths * currentLateFine;
+
+        let fine = parseFloat(prompt(`Confirm or edit total Late Fine amount (₹):`, suggestedFine)) || 0;
+
+        member.collection += amount;
+        member.fines += fine;
+
+        let historyDesc = `Collected ₹${amount} for monthly fund.`;
+        if (fine > 0) {
+            let monthText = lateMonths > 0 ? ` for ${lateMonths} month(s)` : '';
+            historyDesc += ` (Late Fine: ₹${fine}${monthText})`;
+        }
+        member.history.push({ date: dateStr, desc: historyDesc });
+
+        saveAndRender();
+    }
+
+    function issueLoan(id) {
+        const member = members.find(m => m.id === id);
+        const amount = parseFloat(prompt(`Loan amount for ${member.name}:`, "0"));
+        if (isNaN(amount) || amount <= 0) return;
+
+        // Check for sufficient funds
+        let totalCashIn = 0, totalOutstandingLoans = 0, totalGroupExpenses = 0;
+        members.forEach(m => {
+            totalCashIn += (m.collection + m.fines + (m.interestCollected || 0));
+            totalOutstandingLoans += m.loanPrincipal;
+        });
+        expenses.forEach(exp => {
+            totalGroupExpenses += exp.amount;
+        });
+        const availableBalance = totalCashIn - totalOutstandingLoans - totalGroupExpenses;
+
+        if (amount > availableBalance) {
+            alert(`Insufficient funds! The group only has ₹${availableBalance.toFixed(2)} available to lend.`);
+            return;
+        }
+
+        member.loanPrincipal += amount;
+        member.nextMonthInterest = member.loanPrincipal * (currentInterestRate / 100);
+
+        const dateStr = new Date().toISOString().split('T')[0];
+        member.history.push({ date: dateStr, desc: `Issued New Loan: ₹${amount}` });
+
+        saveAndRender();
+    }
+
+    function repayLoan(id) {
+        const member = members.find(m => m.id === id);
+        if (member.loanPrincipal <= 0) return alert("No outstanding loan.");
+
+        const principalPaid = parseFloat(prompt(`Principal Due: ₹${member.loanPrincipal}\nPaying PRINCIPAL:`, "0")) || 0;
+
+        const interestMonths = parseInt(prompt(`How many months of INTEREST is ${member.name} paying for?`, "1")) || 1;
+        let suggestedInterest = member.nextMonthInterest * interestMonths;
+
+        const interestPaid = parseFloat(prompt(`Interest Due (for ${interestMonths} month/s): ₹${suggestedInterest}\nPaying INTEREST (Editable):`, suggestedInterest)) || 0;
+
+        member.loanPrincipal -= principalPaid;
+        if (member.loanPrincipal < 0) member.loanPrincipal = 0;
+        if (!member.interestCollected) member.interestCollected = 0;
+        member.interestCollected += interestPaid;
+        member.nextMonthInterest = member.loanPrincipal * (currentInterestRate / 100);
+
+        const dateStr = new Date().toISOString().split('T')[0];
+        let desc = `Repaid Loan - Principal: ₹${principalPaid} | Interest: ₹${interestPaid}`;
+        if (interestMonths > 1) desc += ` (for ${interestMonths} months)`;
+        member.history.push({ date: dateStr, desc: desc });
+
+        saveAndRender();
+    }
+
+    function renderTable() {
+        const tbody = document.getElementById('tableBody');
+        tbody.innerHTML = '';
+        let sumCollection = 0, sumFines = 0, sumLoan = 0, sumNextInterest = 0, sumCollectedInterest = 0;
+
+        members.forEach(member => {
+            const intCollected = member.interestCollected || 0;
+            sumCollection += member.collection;
+            sumFines += member.fines;
+            sumLoan += member.loanPrincipal;
+            sumNextInterest += member.nextMonthInterest;
+            sumCollectedInterest += intCollected;
+
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><strong>${member.name}</strong></td>
+                <td>${member.phone}</td>
+                <td>₹${member.collection.toFixed(2)}</td>
+                <td>₹${member.fines.toFixed(2)}</td>
+                <td><strong style="color: var(--danger);">₹${member.loanPrincipal.toFixed(2)}</strong></td>
+                <td>₹${member.nextMonthInterest.toFixed(2)}</td>
+                <td class="highlight-col"><strong>₹${intCollected.toFixed(2)}</strong></td>
+                <td>
+                    <button class="action-btn" style="background: #475569;" onclick="showHistory(${member.id})">History</button>
+                    <span class="admin-only inline-block">
+                        <button class="action-btn" style="background: var(--primary);" onclick="payCollection(${member.id})">Collect</button>
+                        <button class="action-btn" style="background: var(--success);" onclick="issueLoan(${member.id})">Give Loan</button>
+                        <button class="action-btn" style="background: var(--warning);" onclick="repayLoan(${member.id})">Repay</button>
+                    </span>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        document.getElementById('tableFooter').innerHTML = `
+            <th>GROUP TOTALS</th><th></th>
+            <th>₹${sumCollection.toFixed(2)}</th>
+            <th>₹${sumFines.toFixed(2)}</th>
+            <th>₹${sumLoan.toFixed(2)}</th>
+            <th>₹${sumNextInterest.toFixed(2)}</th>
+            <th class="highlight-col">₹${sumCollectedInterest.toFixed(2)}</th><th></th>
+        `;
+    }
+
+    function updateDashboard() {
+        let totalCashIn = 0, totalOutstandingLoans = 0, totalGroupInterest = 0, totalGroupFines = 0, totalGroupExpenses = 0;
+
+        members.forEach(member => {
+            const intCollected = member.interestCollected || 0;
+            totalGroupInterest += intCollected;
+            totalGroupFines += member.fines;
+            totalCashIn += (member.collection + member.fines + intCollected);
+            totalOutstandingLoans += member.loanPrincipal;
+        });
+
+        expenses.forEach(exp => {
+            totalGroupExpenses += exp.amount;
+        });
+
+        document.getElementById('totalBalance').innerText = `₹${(totalCashIn - totalOutstandingLoans - totalGroupExpenses).toFixed(2)}`;
+        document.getElementById('dashTotalInterest').innerText = `₹${totalGroupInterest.toFixed(2)}`;
+        document.getElementById('dashTotalFines').innerText = `₹${totalGroupFines.toFixed(2)}`;
+        document.getElementById('dashTotalExpenses').innerText = `₹${totalGroupExpenses.toFixed(2)}`;
+    }
+
+    // =========================================================================
+    // 8. UTILITIES: SEARCH & SCROLL
+    // =========================================================================
+    function searchMemberTable() {
+        const input = document.getElementById("searchInput").value.toLowerCase();
+        const rows = document.getElementById("tableBody").getElementsByTagName("tr");
+
+        for (let i = 0; i < rows.length; i++) {
+            const nameCell = rows[i].getElementsByTagName("td")[0];
+            if (nameCell) {
+                const nameText = nameCell.textContent || nameCell.innerText;
+                rows[i].style.display = nameText.toLowerCase().indexOf(input) > -1 ? "" : "none";
+            }
+        }
+    }
+
+    function scrollToTop() {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function scrollToBottom() {
+        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    }
+    </script>
+</body>
+</html>

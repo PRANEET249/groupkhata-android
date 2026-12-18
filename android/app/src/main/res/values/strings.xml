@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">GroupKhata</string>
+    <string name="title_activity_main">GroupKhata</string>
+    <string name="package_name">in.groupkhata.app</string>
+    <string name="custom_url_scheme">in.groupkhata.app</string>
+</resources>
