@@ -1,229 +1,316 @@
 <!DOCTYPE html>
 <html lang="en" translate="no">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="google" content="notranslate">
-    <link rel="icon" type="image/png" href="icon-192.png">
-    <title>GroupKhata — SHG Financial Ledger</title>
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport"
+            content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+        <meta name="google" content="notranslate">
+        <link rel="icon" type="image/png" href="icon-192.png">
+        <title>GroupKhata — SHG Financial Ledger</title>
 
-    <!-- Zero-Flash Dark Mode Check -->
-    <script>
+        <!-- Zero-Flash Dark Mode Check -->
+        <script>
         if (localStorage.getItem('gk_theme') === 'dark') {
             document.documentElement.classList.add('dark-mode');
         }
     </script>
 
-    <!-- Standalone Mobile Theme -->
-    <link rel="stylesheet" href="app-theme.css">
+        <!-- Standalone Mobile Theme -->
+        <link rel="stylesheet" href="app-theme.css">
 
-    <!-- Firebase SDKs (Compat v10.12.2 matching existing project) -->
-    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-</head>
-<body>
+        <!-- Firebase SDKs (Compat v10.12.2 matching existing project) -->
+        <script
+            src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+        <script
+            src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+        <script
+            src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    </head>
+    <body>
 
-    <!-- Sticky App Header with In-App Dark Mode Toggle -->
-    <header class="app-topbar">
-        <div class="app-brand">
-            <img src="icon-192.png" alt="GroupKhata">
-            <span>GroupKhata</span>
-        </div>
-        <div class="topbar-actions">
-            <button id="themeToggleBtn" class="icon-toggle-btn" onclick="toggleDarkMode()" aria-label="Toggle Dark Mode">
-                🌙 Dark
-            </button>
-        </div>
-    </header>
-
-    <!-- Floating Scroll Buttons (Offset above the bottom AdMob Banner) -->
-    <button id="scrollTopBtn" class="scroll-btn" onclick="scrollToTop()" title="Go to top">↑</button>
-    <button id="scrollBottomBtn" class="scroll-btn" onclick="scrollToBottom()" title="Go to bottom">↓</button>
-
-    <main class="app-shell">
-        <div class="container">
-
-            <!-- SCREEN 1: AUTH & MEMBER VIEW -->
-            <div id="authScreen">
-                <img src="icon-192.png" alt="GroupKhata Logo" class="auth-hero-icon">
-                <h1 class="auth-title">GroupKhata</h1>
-                <p class="auth-subtitle">Cloud Digital Ledger for Self-Help Groups</p>
-
-                <!-- Switch between Admin Login & Member Read-Only View -->
-                <div class="auth-tabs" role="tablist">
-                    <button id="tabAdminBtn" class="auth-tab-btn active" onclick="switchAuthTab('admin')">Admin Login</button>
-                    <button id="tabMemberBtn" class="auth-tab-btn" onclick="switchAuthTab('member')">Member View</button>
-                </div>
-
-                <!-- Tab 1: Group Admin Login -->
-                <div id="adminAuthPanel" class="auth-box">
-                    <label for="emailInput">Admin Email</label>
-                    <input type="email" id="emailInput" placeholder="Enter your email" autocomplete="email">
-
-                    <label for="passwordInput">Password</label>
-                    <input type="password" id="passwordInput" placeholder="Min 6 characters" autocomplete="current-password">
-
-                    <button onclick="loginWithEmail()">Login as Admin</button>
-                    <button onclick="createAccount()" class="secondary-btn">Create New Admin Account</button>
-                    <button onclick="resetPassword()" class="forgot-btn">Forgot Password?</button>
-                </div>
-
-                <!-- Tab 2: Member Read-Only Access (Replaces web ?group= URL) -->
-                <div id="memberAuthPanel" class="auth-box" style="display: none;">
-                    <label for="memberGroupInput">Exact Group Name</label>
-                    <input type="text" id="memberGroupInput" placeholder="e.g., Shakti SHG">
-
-                    <label for="memberPinInput">Group View PIN (if set by Admin)</label>
-                    <input type="password" id="memberPinInput" placeholder="Leave blank if no PIN">
-
-                    <button onclick="openMemberGroup()">View Group Ledger (Read-Only)</button>
-                    <p style="font-size: 0.82rem; color: var(--text-muted); margin: 12px 0 0 0; line-height: 1.5;">
-                        Ask your Group Admin (Treasurer) for the exact Group Name and View PIN. Members can check balances and history anytime without creating an account.
-                    </p>
-                </div>
-
-                <!-- Regulatory Offline Bookkeeping Disclaimer -->
-                <div class="disclaimer-banner">
-                    <strong>Note:</strong> GroupKhata is strictly an offline bookkeeping &amp; calculation tool. We do not issue loans, accept deposits, or process payments.
-                </div>
-
-                <div class="auth-footer-links">
-                    <a href="https://groupkhata-ab30a.web.app/privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
-                    <span>&bull;</span>
-                    <a href="mailto:madansorenttps@gmail.com">Support</a>
-                </div>
+        <!-- Sticky App Header with In-App Dark Mode Toggle -->
+        <header class="app-topbar">
+            <div class="app-brand">
+                <img src="icon-192.png" alt="GroupKhata">
+                <span>GroupKhata</span>
             </div>
-
-            <!-- SCREEN 2: ADMIN WORKSPACE SELECTOR -->
-            <div id="groupScreen">
-                <div class="top-bar" style="border:none;">
-                    <h2>Your Admin Workspaces</h2>
-                    <button onclick="logout()" class="remove-btn">Logout</button>
-                </div>
-
-                <div class="group-list" id="groupListContainer"></div>
-
-                <div style="margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--border); display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;">
-                    <input type="text" id="newWorkspaceName" placeholder="Enter new group name...">
-                    <button onclick="createNewGroup()" style="background: var(--success);">+ Create Workspace</button>
-                </div>
+            <div class="topbar-actions">
+                <button id="themeToggleBtn" class="icon-toggle-btn"
+                    onclick="toggleDarkMode()" aria-label="Toggle Dark Mode">
+                    🌙 Dark
+                </button>
             </div>
+        </header>
 
-            <!-- SCREEN 3: PIN LOCK SCREEN -->
-            <div id="lockScreen">
-                <h2>🔒 <span id="lockGroupName">Group</span> is Locked</h2>
-                <p style="color: var(--text-muted);">Please enter the Group PIN to view records.</p>
-                <div style="display: flex; justify-content: center; gap: 10px; margin-top: 16px; flex-wrap: wrap;">
-                    <button onclick="unlockUserView()">Enter View PIN</button>
-                    <button onclick="exitMemberView()" class="security-btn">&larr; Back</button>
-                </div>
-            </div>
+        <!-- Floating Scroll Buttons (Offset above the bottom AdMob Banner) -->
+        <button id="scrollTopBtn" class="scroll-btn" onclick="scrollToTop()"
+            title="Go to top">↑</button>
+        <button id="scrollBottomBtn" class="scroll-btn"
+            onclick="scrollToBottom()" title="Go to bottom">↓</button>
 
-            <!-- SCREEN 4: MAIN LEDGER DASHBOARD -->
-            <div id="mainAppContent">
-                <div class="top-bar">
-                    <h2>Group: <span id="activeGroupName"></span></h2>
-                    <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px;">
-                        <span class="role-badge" id="roleDisplay">View: General User</span>
+        <main class="app-shell">
+            <div class="container">
 
-                        <button class="admin-only inline-block export-btn" onclick="exportToCSV()">📥 Export Excel</button>
-                        <button class="admin-only inline-block share-btn" onclick="shareGroupLink()">🔗 Share Group</button>
-                        <button id="switchGroupBtn" onclick="showGroupSelection()" style="background: #64748b; display: none;">&larr; Switch Group</button>
-                        <button id="exitMemberBtn" onclick="exitMemberView()" style="background: #64748b; display: none;">&larr; Exit</button>
+                <!-- SCREEN 1: AUTH & MEMBER VIEW -->
+                <div id="authScreen">
+                    <img src="icon-192.png" alt="GroupKhata Logo"
+                        class="auth-hero-icon">
+                    <h1 class="auth-title">GroupKhata</h1>
+                    <p class="auth-subtitle">Cloud Digital Ledger for Self-Help
+                        Groups</p>
+
+                    <!-- Switch between Admin Login & Member Read-Only View -->
+                    <div class="auth-tabs" role="tablist">
+                        <button id="tabAdminBtn" class="auth-tab-btn active"
+                            onclick="switchAuthTab('admin')">Admin
+                            Login</button>
+                        <button id="tabMemberBtn" class="auth-tab-btn"
+                            onclick="switchAuthTab('member')">Member
+                            View</button>
+                    </div>
+
+                    <!-- Tab 1: Group Admin Login -->
+                    <div id="adminAuthPanel" class="auth-box">
+                        <label for="emailInput">Admin Email</label>
+                        <input type="email" id="emailInput"
+                            placeholder="Enter your email" autocomplete="email">
+
+                        <label for="passwordInput">Password</label>
+                        <input type="password" id="passwordInput"
+                            placeholder="Min 6 characters"
+                            autocomplete="current-password">
+
+                        <button onclick="loginWithEmail()">Login as
+                            Admin</button>
+                        <button onclick="createAccount()"
+                            class="secondary-btn">Create New Admin
+                            Account</button>
+                        <button onclick="resetPassword()"
+                            class="forgot-btn">Forgot Password?</button>
+                    </div>
+
+                    <!-- Tab 2: Member Read-Only Access (Replaces web ?group= URL) -->
+                    <div id="memberAuthPanel" class="auth-box"
+                        style="display: none;">
+                        <label for="memberGroupInput">Exact Group Name</label>
+                        <input type="text" id="memberGroupInput"
+                            placeholder="e.g., Shakti SHG">
+
+                        <label for="memberPinInput">Group View PIN (if set by
+                            Admin)</label>
+                        <input type="password" id="memberPinInput"
+                            placeholder="Leave blank if no PIN">
+
+                        <button onclick="openMemberGroup()">View Group Ledger
+                            (Read-Only)</button>
+                        <p
+                            style="font-size: 0.82rem; color: var(--text-muted); margin: 12px 0 0 0; line-height: 1.5;">
+                            Ask your Group Admin (Treasurer) for the exact Group
+                            Name and View PIN. Members can check balances and
+                            history anytime without creating an account.
+                        </p>
+                    </div>
+
+                    <!-- Regulatory Offline Bookkeeping Disclaimer -->
+                    <div class="disclaimer-banner">
+                        <strong>Note:</strong> GroupKhata is strictly an offline
+                        bookkeeping &amp; calculation tool. We do not issue
+                        loans, accept deposits, or process payments.
+                    </div>
+
+                    <div class="auth-footer-links">
+                        <a href="https://groupkhata-ab30a.web.app/privacy.html"
+                            target="_blank" rel="noopener noreferrer">Privacy
+                            Policy</a>
+                        <span>&bull;</span>
+                        <a href="mailto:madansorenttps@gmail.com">Support</a>
                     </div>
                 </div>
 
-                <div class="dashboard">
-                    <h2>Total Remaining Balance</h2>
-                    <h1 id="totalBalance">₹0</h1>
-                    <div class="stats-row">
-                        <div class="stat-box">Group Interest: <strong id="dashTotalInterest">₹0</strong></div>
-                        <div class="stat-box">Group Fines: <strong id="dashTotalFines">₹0</strong></div>
-                        <div class="stat-box">Total Expenses: <strong id="dashTotalExpenses" style="color: #fca5a5;">₹0</strong></div>
+                <!-- SCREEN 2: ADMIN WORKSPACE SELECTOR -->
+                <div id="groupScreen">
+                    <div class="top-bar" style="border:none;">
+                        <h2>Your Admin Workspaces</h2>
+                        <button onclick="logout()"
+                            class="remove-btn">Logout</button>
                     </div>
-                    <p style="font-size: 0.8rem; margin: 12px 0 0 0; opacity: 0.9;">
-                        Formula: (Collections + Fines + Interest Collected) - Outstanding Loans - Total Expenses
-                    </p>
+
+                    <div class="group-list" id="groupListContainer"></div>
+
+                    <div
+                        style="margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--border); display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;">
+                        <input type="text" id="newWorkspaceName"
+                            placeholder="Enter new group name...">
+                        <button onclick="createNewGroup()"
+                            style="background: var(--success);">+ Create
+                            Workspace</button>
+                    </div>
                 </div>
 
-                <!-- Admin Controls (Hidden for Read-Only Members) -->
-                <div class="controls admin-only flex-container">
-                    <input type="text" id="newMemberName" placeholder="Member Name...">
-                    <input type="tel" id="newMemberPhone" placeholder="Mobile Number...">
-                    <button onclick="addMember()">Add Member</button>
+                <!-- SCREEN 3: PIN LOCK SCREEN -->
+                <div id="lockScreen">
+                    <h2>🔒 <span id="lockGroupName">Group</span> is Locked</h2>
+                    <p style="color: var(--text-muted);">Please enter the Group
+                        PIN to view records.</p>
+                    <div
+                        style="display: flex; justify-content: center; gap: 10px; margin-top: 16px; flex-wrap: wrap;">
+                        <button onclick="unlockUserView()">Enter View
+                            PIN</button>
+                        <button onclick="exitMemberView()"
+                            class="security-btn">&larr; Back</button>
+                    </div>
+                </div>
 
-                    <button onclick="openExpenseModal()" style="background: #7c3aed; margin-left: auto;">📉 Manage Expenses</button>
+                <!-- SCREEN 4: MAIN LEDGER DASHBOARD -->
+                <div id="mainAppContent">
+                    <div class="top-bar">
+                        <h2>Group: <span id="activeGroupName"></span></h2>
+                        <div
+                            style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px;">
+                            <span class="role-badge" id="roleDisplay">View:
+                                General User</span>
 
-                    <select id="removeMemberSelect"><option value="">Remove member...</option></select>
-                    <button class="remove-btn" onclick="removeMember()">Remove</button>
-
-                    <div class="settings-box">
-                        <label for="interestRate">Rate (%):</label>
-                        <input type="number" id="interestRate" min="0" max="100" onchange="updateSettings()">
-
-                        <label for="lateFineAmount" style="margin-left: 8px;">Late Fine (₹):</label>
-                        <input type="number" id="lateFineAmount" min="0" max="1000" onchange="updateSettings()">
-
-                        <div style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;">
-                            <button class="security-btn" onclick="changeUserPin()">Set View PIN</button>
-                            <button class="remove-btn" onclick="clearWorkspace()">Delete Group</button>
+                            <button class="admin-only inline-block export-btn"
+                                onclick="exportToCSV()">📥 Export Excel</button>
+                            <button class="admin-only inline-block share-btn"
+                                onclick="shareGroupLink()">🔗 Share
+                                Group</button>
+                            <button id="switchGroupBtn"
+                                onclick="showGroupSelection()"
+                                style="background: #64748b; display: none;">&larr;
+                                Switch Group</button>
+                            <button id="exitMemberBtn"
+                                onclick="exitMemberView()"
+                                style="background: #64748b; display: none;">&larr;
+                                Exit</button>
                         </div>
                     </div>
+
+                    <div class="dashboard">
+                        <h2>Total Remaining Balance</h2>
+                        <h1 id="totalBalance">₹0</h1>
+                        <div class="stats-row">
+                            <div class="stat-box">Group Interest: <strong
+                                    id="dashTotalInterest">₹0</strong></div>
+                            <div class="stat-box">Group Fines: <strong
+                                    id="dashTotalFines">₹0</strong></div>
+                            <div class="stat-box">Total Expenses: <strong
+                                    id="dashTotalExpenses"
+                                    style="color: #fca5a5;">₹0</strong></div>
+                        </div>
+                        <p
+                            style="font-size: 0.8rem; margin: 12px 0 0 0; opacity: 0.9;">
+                            Formula: (Collections + Fines + Interest Collected)
+                            - Outstanding Loans - Total Expenses
+                        </p>
+                    </div>
+
+                    <!-- Admin Controls (Hidden for Read-Only Members) -->
+                    <div class="controls admin-only flex-container">
+                        <input type="text" id="newMemberName"
+                            placeholder="Member Name...">
+                        <input type="tel" id="newMemberPhone"
+                            placeholder="Mobile Number...">
+                        <button onclick="addMember()">Add Member</button>
+
+                        <button onclick="openExpenseModal()"
+                            style="background: #7c3aed; margin-left: auto;">📉
+                            Manage Expenses</button>
+
+                        <select id="removeMemberSelect"><option value>Remove
+                                member...</option></select>
+                        <button class="remove-btn"
+                            onclick="removeMember()">Remove</button>
+
+                        <div class="settings-box">
+                            <label for="interestRate">Rate (%):</label>
+                            <input type="number" id="interestRate" min="0"
+                                max="100" onchange="updateSettings()">
+
+                            <label for="lateFineAmount"
+                                style="margin-left: 8px;">Late Fine (₹):</label>
+                            <input type="number" id="lateFineAmount" min="0"
+                                max="1000" onchange="updateSettings()">
+
+                            <div
+                                style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;">
+                                <button class="security-btn"
+                                    onclick="changeUserPin()">Set View
+                                    PIN</button>
+                                <button class="remove-btn"
+                                    onclick="clearWorkspace()">Delete
+                                    Group</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Live Member Search Bar -->
+                    <input type="text" id="searchInput" class="search-box"
+                        placeholder="🔍 Search member by name..."
+                        onkeyup="searchMemberTable()">
+
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Mobile</th>
+                                    <th>Collection</th>
+                                    <th>Late Fines</th>
+                                    <th>Outstanding Loan</th>
+                                    <th>Interest Due (<span
+                                            id="headerRateDisplay">5</span>%)</th>
+                                    <th class="highlight-col">Interest
+                                        Collected</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tableBody"></tbody>
+                            <tfoot><tr id="tableFooter"></tr></tfoot>
+                        </table>
+                    </div>
                 </div>
 
-                <!-- Live Member Search Bar -->
-                <input type="text" id="searchInput" class="search-box" placeholder="🔍 Search member by name..." onkeyup="searchMemberTable()">
+            </div>
+        </main>
 
-                <div class="table-responsive">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Name</th>
-                                <th>Mobile</th>
-                                <th>Collection</th>
-                                <th>Late Fines</th>
-                                <th>Outstanding Loan</th>
-                                <th>Interest Due (<span id="headerRateDisplay">5</span>%)</th>
-                                <th class="highlight-col">Interest Collected</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tableBody"></tbody>
-                        <tfoot><tr id="tableFooter"></tr></tfoot>
-                    </table>
+        <!-- Member History Modal -->
+        <div id="historyModal" class="modal">
+            <div class="modal-content">
+                <span class="close-btn"
+                    onclick="closeModal('historyModal')">&times;</span>
+                <h2 id="historyTitle"
+                    style="color: var(--primary); margin-top: 0;">Member
+                    History</h2>
+                <div id="historyList"
+                    style="text-align: left; margin-top: 12px;"></div>
+            </div>
+        </div>
+
+        <!-- Group Expense Modal -->
+        <div id="expenseModal" class="modal">
+            <div class="modal-content">
+                <span class="close-btn"
+                    onclick="closeModal('expenseModal')">&times;</span>
+                <h2 style="color: var(--primary); margin-top: 0;">Group Expense
+                    Record</h2>
+
+                <div class="admin-only flex-container"
+                    style="gap: 10px; margin-bottom: 18px; border-bottom: 1px solid var(--border); padding-bottom: 14px; flex-wrap: wrap;">
+                    <input type="text" id="expenseDesc"
+                        placeholder="Expense Description (e.g. Register / Venue)"
+                        style="flex: 2;">
+                    <input type="number" id="expenseAmount"
+                        placeholder="Amount (₹)" style="flex: 1;" min="1">
+                    <button onclick="addGroupExpense()"
+                        style="background: var(--success);">Add Expense</button>
                 </div>
+
+                <div id="expenseList" style="text-align: left;"></div>
             </div>
-
         </div>
-    </main>
 
-    <!-- Member History Modal -->
-    <div id="historyModal" class="modal">
-        <div class="modal-content">
-            <span class="close-btn" onclick="closeModal('historyModal')">&times;</span>
-            <h2 id="historyTitle" style="color: var(--primary); margin-top: 0;">Member History</h2>
-            <div id="historyList" style="text-align: left; margin-top: 12px;"></div>
-        </div>
-    </div>
-
-    <!-- Group Expense Modal -->
-    <div id="expenseModal" class="modal">
-        <div class="modal-content">
-            <span class="close-btn" onclick="closeModal('expenseModal')">&times;</span>
-            <h2 style="color: var(--primary); margin-top: 0;">Group Expense Record</h2>
-
-            <div class="admin-only flex-container" style="gap: 10px; margin-bottom: 18px; border-bottom: 1px solid var(--border); padding-bottom: 14px; flex-wrap: wrap;">
-                <input type="text" id="expenseDesc" placeholder="Expense Description (e.g. Register / Venue)" style="flex: 2;">
-                <input type="number" id="expenseAmount" placeholder="Amount (₹)" style="flex: 1;" min="1">
-                <button onclick="addGroupExpense()" style="background: var(--success);">Add Expense</button>
-            </div>
-
-            <div id="expenseList" style="text-align: left;"></div>
-        </div>
-    </div>
-
-    <script>
+        <script>
     // =========================================================================
     // 0. GOOGLE ADMOB CONFIGURATION (Android Native Bottom Adaptive Banner)
     // =========================================================================
@@ -232,9 +319,9 @@
     //   1) Replace LIVE_BANNER_ID with your real AdMob Banner Ad Unit ID.
     //   2) Change USE_TEST_ADS to false.
     const ADMOB_CONFIG = {
-        USE_TEST_ADS: true,
+        USE_TEST_ADS: false,
         TEST_BANNER_ID: "ca-app-pub-3940256099942544/6300978111",
-        LIVE_BANNER_ID: "ca-app-pub-8348251373253280/REPLACE_WITH_YOUR_BANNER_ID",
+        LIVE_BANNER_ID: "ca-app-pub-8348251373253280/4217588663",
         PLAY_STORE_URL: "https://play.google.com/store/apps/details?id=in.groupkhata.app"
     };
 
@@ -994,5 +1081,5 @@ ${message}`));
         window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
     }
     </script>
-</body>
+    </body>
 </html>
