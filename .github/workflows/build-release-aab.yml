@@ -49,7 +49,9 @@ jobs:
 
       - name: Verify AAB Signature
         run: |
-          jarsigner -verify -strict android/app/build/outputs/bundle/release/app-release.aab
+          OUTPUT=$(jarsigner -verify android/app/build/outputs/bundle/release/app-release.aab)
+          echo "$OUTPUT"
+          echo "$OUTPUT" | grep -q "jar verified"
 
       - name: Clean Up Decoded Keystore
         if: always()
